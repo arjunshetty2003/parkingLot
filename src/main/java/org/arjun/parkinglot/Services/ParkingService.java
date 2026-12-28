@@ -1,7 +1,10 @@
 package org.arjun.parkinglot.Services;
 
+import org.arjun.parkinglot.DTO.ParkingFeeResponse;
+import org.arjun.parkinglot.DTO.ParkingTicketResponse;
 import org.arjun.parkinglot.Enums.*;
 import org.arjun.parkinglot.Exceptions.*;
+import org.arjun.parkinglot.Mappers.ParkingTicketMapper;
 import org.arjun.parkinglot.Models.Gate;
 import org.arjun.parkinglot.Models.ParkingSpot;
 import org.arjun.parkinglot.Models.ParkingTicket;
@@ -48,7 +51,7 @@ public class ParkingService {
     }
 
     @Transactional
-    public ParkingTicket parkVehicle(
+    public ParkingTicketResponse parkVehicle(
             Long gateId,
             String registrationNumber,
             VehicleType vehicleType) {
@@ -101,7 +104,9 @@ public class ParkingService {
 
         ParkingTicket ticket = new ParkingTicket(vehicle, spot);
 
-        return ticketRepository.save(ticket);
+        ParkingTicket savedTicket = ticketRepository.save(ticket);
+
+        return ParkingTicketMapper.toResponse(savedTicket);
     }
 
     @Transactional(readOnly = true)
@@ -207,5 +212,50 @@ public class ParkingService {
         );
 
         return totalFee.subtract(totalPaid).max(BigDecimal.ZERO);
+    }
+
+    @Transactional(readOnly = true)
+    public ParkingTicketResponse getTicket(Long ticketId) {
+
+        ParkingTicket ticket = ticketRepository.findById(ticketId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Ticket not found"));
+
+        return ParkingTicketMapper.toResponse(ticket);
+    }
+
+    @Transactional(readOnly = true)
+    public ParkingFeeResponse getParkingFee(Long ticketId) {
+
+        ParkingTicket ticket = getActiveTicket(ticketId);
+
+        Instant now = Instant.now();
+
+        Duration duration = Duration.between(
+                ticket.getEntryTime(),
+                now
+        );
+
+        BigDecimal totalFee = pricingStrategy.calculateFee(
+                ticket.getVehicle().getVehicleType(),
+                duration
+        );
+
+        BigDecimal totalPaid = paymentRepository.getTotalPaidAmount(
+                ticketId,
+                PaymentStatus.SUCCESS
+        );
+
+        BigDecimal outstandingAmount =
+                ticket.isWithinExitGracePeriod(now)
+                        ? BigDecimal.ZERO
+                        : totalFee.subtract(totalPaid).max(BigDecimal.ZERO);
+
+        return new ParkingFeeResponse(
+                ticketId,
+                totalFee,
+                totalPaid,
+                outstandingAmount
+        );
     }
 }

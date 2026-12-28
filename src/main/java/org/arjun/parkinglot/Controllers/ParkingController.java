@@ -7,14 +7,14 @@ import org.arjun.parkinglot.DTO.ParkingTicketResponse;
 import org.arjun.parkinglot.Services.ParkingService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Repository;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 
-@Repository
+@RestController
+@RequestMapping("/api/v1/parking")
 public class ParkingController {
+
     private final ParkingService parkingService;
 
     public ParkingController(ParkingService parkingService) {
@@ -22,7 +22,9 @@ public class ParkingController {
     }
 
     @PostMapping("/entry")
-    public ResponseEntity<ParkingTicketResponse> parkVehicle(@RequestBody ParkVehicleRequest request) {
+    public ResponseEntity<ParkingTicketResponse> parkVehicle(@Valid
+            @RequestBody ParkVehicleRequest request) {
+
         ParkingTicketResponse response = parkingService.parkVehicle(
                 request.gateId(),
                 request.registrationNumber(),
@@ -35,7 +37,7 @@ public class ParkingController {
 
     @GetMapping("/tickets/{ticketId}")
     public ResponseEntity<ParkingTicketResponse> getTicket(
-            @PathVariable Long ticketId) {
+            @PathVariable @Positive Long ticketId) {
 
         return ResponseEntity.ok(
                 parkingService.getTicket(ticketId)
@@ -44,7 +46,7 @@ public class ParkingController {
 
     @GetMapping("/tickets/{ticketId}/fee")
     public ResponseEntity<ParkingFeeResponse> getParkingFee(
-            @PathVariable Long ticketId) {
+            @PathVariable @Positive Long ticketId) {
 
         return ResponseEntity.ok(
                 parkingService.getParkingFee(ticketId)
@@ -52,8 +54,7 @@ public class ParkingController {
     }
 
     @PostMapping("/exit")
-    public ResponseEntity<Void> checkout(
-            @RequestBody CheckoutRequest request) {
+    public ResponseEntity<Void> checkout(@Valid @RequestBody CheckoutRequest request) {
 
         parkingService.checkout(
                 request.ticketId(),

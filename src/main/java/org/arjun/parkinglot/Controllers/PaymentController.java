@@ -6,9 +6,13 @@ import org.arjun.parkinglot.Services.PaymentService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 
 @RestController
+@RequestMapping("/api/v1/payments")
 public class PaymentController {
+
     private final PaymentService paymentService;
 
     public PaymentController(PaymentService paymentService) {
@@ -17,7 +21,7 @@ public class PaymentController {
 
     @PostMapping
     public ResponseEntity<PaymentResponse> initiatePayment(
-            @RequestBody InitiatePaymentRequest request) {
+            @Valid @RequestBody InitiatePaymentRequest request) {
 
         PaymentResponse response = paymentService.initiatePayment(
                 request.ticketId(),
@@ -30,7 +34,7 @@ public class PaymentController {
 
     @GetMapping("/{paymentId}")
     public ResponseEntity<PaymentResponse> getPayment(
-            @PathVariable Long paymentId) {
+            @PathVariable @Positive Long paymentId) {
 
         return ResponseEntity.ok(
                 paymentService.getPayment(paymentId)
@@ -39,7 +43,7 @@ public class PaymentController {
 
     @PostMapping("/{paymentId}/confirm")
     public ResponseEntity<Void> confirmPayment(
-            @PathVariable Long paymentId) {
+            @PathVariable @Positive Long paymentId) {
 
         paymentService.confirmPayment(paymentId);
 
@@ -48,10 +52,12 @@ public class PaymentController {
 
     @PostMapping("/{paymentId}/fail")
     public ResponseEntity<Void> failPayment(
-            @PathVariable Long paymentId) {
+            @PathVariable @Positive Long paymentId) {
 
         paymentService.failPayment(paymentId);
 
         return ResponseEntity.noContent().build();
     }
+
+
 }

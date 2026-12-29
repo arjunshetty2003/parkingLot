@@ -47,6 +47,14 @@ public class Payment {
     public Payment(ParkingTicket ticket,
                    BigDecimal amount,
                    PaymentMethod paymentMethod) {
+        this(ticket, amount, paymentMethod, Instant.now(), Duration.ofMinutes(15));
+    }
+
+    public Payment(ParkingTicket ticket, BigDecimal amount, PaymentMethod paymentMethod,
+                   Instant calculatedAt, Duration validity) {
+        if (validity.isNegative() || validity.isZero()) {
+            throw new IllegalArgumentException("Payment validity must be positive");
+        }
 
         if (amount == null || amount.signum() < 0) {
             throw new IllegalArgumentException(
@@ -59,23 +67,38 @@ public class Payment {
         this.paymentMethod = paymentMethod;
         this.paymentStatus = PaymentStatus.PENDING;
 
-        this.createdAt = Instant.now();
+        this.createdAt = calculatedAt;
         this.feeCalculatedAt = this.createdAt;
-        this.expiresAt = this.createdAt.plus(Duration.ofMinutes(15));
+        this.expiresAt = this.createdAt.plus(validity);
     }
 
-    public void markSuccessful() {
+    public void markSuccessful(Instant time) {
         validatePending();
 
+        if (isExpired(time)) {
+            throw new IllegalStateException("Payment has expired");
+        }
         paymentStatus = PaymentStatus.SUCCESS;
-        completedAt = Instant.now();
+        completedAt = time;
+    }
+
+    public boolean expireIfDue(Instant time) {
+        if (!isExpired(time)) {
+            return false;
+        }
+        markFailed(time);
+        return true;
     }
 
     public void markFailed() {
+        markFailed(Instant.now());
+    }
+
+    private void markFailed(Instant time) {
         validatePending();
 
         paymentStatus = PaymentStatus.FAILED;
-        completedAt = Instant.now();
+        completedAt = time;
     }
 
     private void validatePending() {
@@ -122,7 +145,13 @@ public class Payment {
         return expiresAt;
     }
 
+    public boolean isPending() {
+        return paymentStatus == PaymentStatus.PENDING;
+    }
+
     public boolean isExpired(Instant time) {
-        return expiresAt != null && !time.isBefore(expiresAt);
+        // Older rows may predate the nullable expiry column.
+        Instant deadline = expiresAt != null ? expiresAt : createdAt.plus(Duration.ofMinutes(15));
+        return isPending() && !time.isBefore(deadline);
     }
 }

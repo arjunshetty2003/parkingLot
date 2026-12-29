@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
@@ -30,4 +31,20 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             @Param("ticketId") Long ticketId,
             @Param("status") PaymentStatus paymentStatus
     );
+
+    @Query("""
+        SELECT p.ticket.id
+        FROM Payment p
+        WHERE p.id = :paymentId
+        """)
+    Optional<Long> findTicketIdByPaymentId(
+            @Param("paymentId") Long paymentId
+    );
+
+    Optional<Payment> findByTicketIdAndPaymentStatus(
+            Long ticketId,
+            PaymentStatus paymentStatus
+    );
+
+    Optional<Payment> findFirstByTicketIdOrderByIdDesc(Long ticketId);
 }

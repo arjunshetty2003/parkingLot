@@ -2,27 +2,33 @@ package org.arjun.parkinglot.Strategy;
 
 import org.arjun.parkinglot.Enums.VehicleType;
 import org.arjun.parkinglot.Models.ParkingSpot;
+import org.arjun.parkinglot.Repositories.ParkingSpotRepository;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
-import java.util.Comparator;
-import java.util.List;
 import java.util.Optional;
 
 @Component
 @Primary
-public class BestFitStrategy implements ParkingAllocationStrategy{
+public class BestFitStrategy
+        implements ParkingAllocationStrategy {
+
+    private final ParkingSpotRepository spotRepository;
+
+    public BestFitStrategy(
+            ParkingSpotRepository spotRepository) {
+
+        this.spotRepository = spotRepository;
+    }
 
     @Override
     public Optional<ParkingSpot> allocate(
-            VehicleType vehicleType,
-            List<ParkingSpot> availableSpots) {
+            Long parkingLotId,
+            VehicleType vehicleType) {
 
-        return availableSpots.stream()
-                .filter(ParkingSpot::isAvailable)
-                .filter(spot -> spot.canFit(vehicleType))
-                .min(Comparator.comparingInt(
-                        spot -> spot.getSpotType().getSize()
-                ));
+        return spotRepository.findAndLockBestAvailableSpot(
+                parkingLotId,
+                vehicleType.name()
+        );
     }
 }

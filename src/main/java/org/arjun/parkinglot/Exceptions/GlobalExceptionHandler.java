@@ -17,6 +17,10 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+
+import org.springframework.dao.DataIntegrityViolationException;
+
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -102,6 +106,28 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
                 "Invalid request parameter"
+        );
+    }
+
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleOptimisticLocking(
+            ObjectOptimisticLockingFailureException ex) {
+
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                "Resource was modified concurrently. Please retry."
+        );
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(
+            DataIntegrityViolationException ex) {
+
+        System.out.println("Data integrity exception handler invoked");
+
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                "Operation violates a database integrity constraint."
         );
     }
 }

@@ -8,6 +8,7 @@ import org.arjun.parkinglot.Mappers.ParkingTicketMapper;
 import org.arjun.parkinglot.Models.Gate;
 import org.arjun.parkinglot.Models.ParkingSpot;
 import org.arjun.parkinglot.Models.ParkingTicket;
+import org.arjun.parkinglot.Models.Payment;
 import org.arjun.parkinglot.Models.Vehicle;
 import org.arjun.parkinglot.Repositories.*;
 import org.arjun.parkinglot.Strategy.ParkingAllocationStrategy;
@@ -19,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 
 @Service
 public class ParkingService {
@@ -88,17 +88,12 @@ public class ParkingService {
 
         Long parkingLotId = gate.getParkingLot().getId();
 
-        List<ParkingSpot> availableSpots = spotRepository
-                .findByParkingFloorParkingLotIdAndSpotStatus(
-                        parkingLotId,
-                        SpotStatus.AVAILABLE
-                );
-
         ParkingSpot spot = parkingAllocationStrategy
-                .allocate(vehicleType, availableSpots)
+                .allocate(parkingLotId, vehicleType)
                 .orElseThrow(() ->
                         new ParkingFullException(
-                                "No suitable spot available"));
+                                "No suitable spot currently available"
+                        ));
 
         spot.occupy(vehicleType);
 
@@ -128,7 +123,7 @@ public class ParkingService {
         return calculateOutstandingAmount(ticket, Instant.now());
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = PaymentRequiredException.class)
     public void checkout(Long ticketId, Long exitGateId) {
 
         Gate gate = gateRepository.findById(exitGateId)
@@ -144,7 +139,11 @@ public class ParkingService {
             throw new IllegalArgumentException("Not an exit gate");
         }
 
-        ParkingTicket ticket = getActiveTicket(ticketId);
+        ParkingTicket ticket = ticketRepository.findByIdForUpdate(ticketId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
+        if (!ticket.isActive()) {
+            throw new BusinessRuleViolationException("Ticket is already closed");
+        }
 
         ParkingSpot spot = ticket.getParkingSpot();
 
@@ -155,14 +154,14 @@ public class ParkingService {
             throw new IllegalArgumentException("Invalid exit gate");
         }
 
-        if (paymentRepository.existsByTicketIdAndPaymentStatus(
-                ticketId, PaymentStatus.PENDING)) {
+        Instant exitTime = Instant.now();
+        Payment pending = paymentRepository.findByTicketIdAndPaymentStatus(
+                ticketId, PaymentStatus.PENDING).orElse(null);
+        if (pending != null && !pending.expireIfDue(exitTime)) {
 
             throw new BusinessRuleViolationException(
                     "Payment is still pending");
         }
-
-        Instant exitTime = Instant.now();
 
         BigDecimal outstandingAmount =
                 calculateOutstandingAmount(ticket, exitTime);
@@ -190,7 +189,7 @@ public class ParkingService {
         return ticket;
     }
 
-    private BigDecimal calculateOutstandingAmount(
+    BigDecimal calculateOutstandingAmount(
             ParkingTicket ticket,
             Instant time) {
 
